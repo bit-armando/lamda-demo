@@ -11,12 +11,33 @@ Globals:
     Runtime: python3.10
     MemorySize: 128
 
+Parameters:
+  MySecretName:
+    Type: String
+    Description: "Nombre del secreto en AWS Secrets Manager"
+    Default: "Demo/cognito"
+
 Resources:
   # Definición de la API Gateway que actuará como punto de entrada
-  TasksApi:
+  CognitoApi:
     Type: AWS::Serverless::Api
     Properties:
       StageName: Prod
+
+  # --- Recurso para el User Pool de Cognito ---
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: demo
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+      AutoVerifiedAttributes: ['email']
 
   # --- Definiciones de las Funciones Lambda ---
 
@@ -24,52 +45,66 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: src/hello_world/
-      Handler: app.handler # Archivo app.py, función create_task
+      Handler: app.handler
       Events:
-        CreateTask:
+        HelloWorld:
           Type: Api
           Properties:
-            RestApiId: !Ref TasksApi
+            RestApiId: !Ref CognitoApi
             Path: /holi
             Method: get
 
-#  GetTasksFunction:
-#    Type: AWS::Serverless::Function
-#    Properties:
-#      Handler: app.get_tasks # Archivo app.py, función get_tasks
-#      Events:
-#        GetTasks:
-#          Type: Api
-#          Properties:
-#            RestApiId: !Ref TasksApi
-#            Path: /tasks
-#            Method: get
-#
-#  GetTaskByIdFunction:
-#    Type: AWS::Serverless::Function
-#    Properties:
-#      Handler: app.get_task_by_id # Archivo app.py, función get_task_by_id
-#      Events:
-#        GetTaskById:
-#          Type: Api
-#          Properties:
-#            RestApiId: !Ref TasksApi
-#            Path: /tasks/{id} # Parámetro en la URL
-#            Method: get
-#
-#  UpdateTaskFunction:
-#    Type: AWS::Serverless::Function
-#    Properties:
-#      Handler: app.update_task # Archivo app.py, función update_task
-#      Events:
-#        UpdateTask:
-#          Type: Api
-#          Properties:
-#            RestApiId: !Ref TasksApi
-#            Path: /tasks/{id}
-#            Method: put
+  CognitoUsersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/cognito_users/
+      Handler: app.handler
+      Environment:
+        Variables:
+          USER_POOL_ID: !Ref CognitoUserPool
+          SECRET_NAME: !Ref MySecretName
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminGetUser
+                - cognito-idp:AdminUpdateUserAttributes
+                - cognito-idp:AdminDeleteUser
+                - cognito-idp:AdminSetUserPassword
+              Resource: !GetAtt CognitoUserPool.Arn
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${MySecretName}-*"
+      Events:
+        CreateUser:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CognitoApi
+            Path: /users
+            Method: post
+        GetUser:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CognitoApi
+            Path: /users/{username}
+            Method: get
+        UpdateUser:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CognitoApi
+            Path: /users/{username}
+            Method: put
+        DeleteUser:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CognitoApi
+            Path: /users/{username}
+            Method: delete
 
 Outputs:
-  TasksApiEndpoint:
+  CognitoApiEndpoint:
     Description: "API Gateway endpoint URL for Prod stage for tasks function"
-    Value: !Sub "https://${TasksApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/tasks/"
+    Value: !Sub "https://${CognitoApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
