@@ -11,14 +11,23 @@ Globals:
     Runtime: python3.10
     MemorySize: 128
 
-Parameters:
-  MySecretName:
-    Type: String
-    Description: "Nombre del secreto en AWS Secrets Manager"
-    Default: "Demo/cognito"
+#Parameters:
+#  MySecretName:
+#    Type: String
+#    Description: "Nombre del secreto en AWS Secrets Manager"
+#    Default: "Demo/cognito"
 
 Resources:
   # Definición de la API Gateway que actuará como punto de entrada
+#  CommonLayer:
+#    Type: AWS::Serverless::LayerVersion
+#    Properties:
+#      LayerName: common-utils
+#      Description: Common utilities layer
+#      ContentUri: layers/common/
+#      CompatibleRuntimes:
+#        - python3.10
+
   CognitoApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -27,6 +36,7 @@ Resources:
   # --- Recurso para el User Pool de Cognito ---
   CognitoUserPool:
     Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
     Properties:
       UserPoolName: demo
       Schema:
@@ -38,6 +48,18 @@ Resources:
         PasswordPolicy:
           MinimumLength: 8
       AutoVerifiedAttributes: ['email']
+
+  # --- Recurso para secreto en AWS Secrets Manager ---
+  SecretsManager:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: secrets/cognito
+      Description: Secrets Manager para el User Pool de Cognito
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "admin"}'
+        GenerateStringKey: "password"
+        PasswordLength: 16
+        ExcludeCharacters: '"@/\'
 
   # --- Definiciones de las Funciones Lambda ---
 
@@ -62,7 +84,7 @@ Resources:
       Environment:
         Variables:
           USER_POOL_ID: !Ref CognitoUserPool
-          SECRET_NAME: !Ref MySecretName
+          SECRET_NAME: !Ref SecretsManager
       Policies:
         - Statement:
             - Effect: Allow
@@ -77,7 +99,7 @@ Resources:
             - Effect: Allow
               Action:
                 - secretsmanager:GetSecretValue
-              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${MySecretName}-*"
+              Resource: !Ref SecretsManager
       Events:
         CreateUser:
           Type: Api
@@ -103,6 +125,27 @@ Resources:
             RestApiId: !Ref CognitoApi
             Path: /users/{username}
             Method: delete
+  SecretsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/extras/
+      Handler: app.handler
+      Environment:
+        Variables:
+          SECRET_NAME: !Ref SecretsManager
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref SecretsManager
+      Events:
+        Secrets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CognitoApi
+            Path: /secrets
+            Method: get
 
 Outputs:
   CognitoApiEndpoint:

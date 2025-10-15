@@ -7,27 +7,6 @@ cognito_client = boto3.client("cognito-idp")
 USER_POOL_ID = os.environ.get("USER_POOL_ID")
 logging.getLogger().setLevel(logging.INFO)
 
-def get_secrets():
-    secret_name = os.environ.get("SECRET_NAME")
-    region_name = os.environ.get("AWS_REGION")
-
-    session = boto3.session.Session()
-    client = session.client(
-        service_name='secretsmanager',
-        region_name=region_name
-    )
-
-    try:
-        get_secret_value_response = client.get_secret_value(
-            SecretId=secret_name
-        )
-    except Exception as e:
-        logging.error(e)
-        raise e
-
-    secret_string = get_secret_value_response['SecretString']
-    return json.loads(secret_string)
-
 
 def handler(event, context):
     http_method = event.get("httpMethod")
