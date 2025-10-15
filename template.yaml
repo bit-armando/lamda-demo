@@ -1,0 +1,75 @@
+# template.yaml
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  cognito-api-serverless
+  Sample SAM Template for mi-api-serverless
+
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: python3.10
+    MemorySize: 128
+
+Resources:
+  # Definición de la API Gateway que actuará como punto de entrada
+  TasksApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+
+  # --- Definiciones de las Funciones Lambda ---
+
+  HelloWorldFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/hello_world/
+      Handler: app.handler # Archivo app.py, función create_task
+      Events:
+        CreateTask:
+          Type: Api
+          Properties:
+            RestApiId: !Ref TasksApi
+            Path: /holi
+            Method: get
+
+#  GetTasksFunction:
+#    Type: AWS::Serverless::Function
+#    Properties:
+#      Handler: app.get_tasks # Archivo app.py, función get_tasks
+#      Events:
+#        GetTasks:
+#          Type: Api
+#          Properties:
+#            RestApiId: !Ref TasksApi
+#            Path: /tasks
+#            Method: get
+#
+#  GetTaskByIdFunction:
+#    Type: AWS::Serverless::Function
+#    Properties:
+#      Handler: app.get_task_by_id # Archivo app.py, función get_task_by_id
+#      Events:
+#        GetTaskById:
+#          Type: Api
+#          Properties:
+#            RestApiId: !Ref TasksApi
+#            Path: /tasks/{id} # Parámetro en la URL
+#            Method: get
+#
+#  UpdateTaskFunction:
+#    Type: AWS::Serverless::Function
+#    Properties:
+#      Handler: app.update_task # Archivo app.py, función update_task
+#      Events:
+#        UpdateTask:
+#          Type: Api
+#          Properties:
+#            RestApiId: !Ref TasksApi
+#            Path: /tasks/{id}
+#            Method: put
+
+Outputs:
+  TasksApiEndpoint:
+    Description: "API Gateway endpoint URL for Prod stage for tasks function"
+    Value: !Sub "https://${TasksApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/tasks/"
